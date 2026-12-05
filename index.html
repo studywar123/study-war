@@ -234,11 +234,23 @@ async function startPayLive(id){
  document.body.append(d);
  const r=await api("action=create&batch="+id);
  if(!r||!r.ok){$("#pz").innerHTML=`<div class="note" style="margin:40px 0">${r&&r.busy?"Abhi bohot orders chal rahe hain.":"Order nahi ban paya."} Thodi der baad dobara try karo.</div>`;return}
- const amt=r.amt,url=`upi://pay?pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE)}&am=${amt}&cu=INR&tn=${encodeURIComponent(b.title)}`;
+ const amt=r.amt,q=`pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE)}&am=${amt}&cu=INR`,url="upi://pay?"+q;
  try{localStorage.setItem("pend",JSON.stringify({id,oid:r.oid}))}catch(e){}
  $("#pz").innerHTML=`<div class="amt">₹${amt}</div>
  <label class="ck"><input type="checkbox" id="agree" onchange="document.getElementById('payzone').style.display=this.checked?'block':'none'"><span>Main samajhta/samajhti hoon ki ye digital content hai, access milte hi <b>refund nahi hoga</b>.</span></label>
- <div id="payzone" style="display:none"><div class="note">Exactly ₹${amt} hi bhejna, warna payment match nahi hogi.</div><div id="qr"></div><a class="btn" href="${url}">UPI app se pay karo</a><div class="note" style="margin-top:14px">⏳ Payment ka intezaar hai… milte hi ye screen apne aap aage badh jayegi.</div></div>`;
+ <div id="payzone" style="display:none">
+ <div class="note" style="margin-bottom:8px">Apna UPI app chuno, amount <b>₹${amt}</b> pehle se bhara aayega:</div>
+ <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0">
+  <a class="btn" style="margin:0" href="tez://upi/pay?${q}">Google Pay</a>
+  <a class="btn" style="margin:0" href="phonepe://pay?${q}">PhonePe</a>
+  <a class="btn" style="margin:0" href="paytmmp://pay?${q}">Paytm</a>
+  <a class="btn g" style="margin:0" href="${url}">Koi aur UPI app</a></div>
+ <div class="note" style="color:#dc2626;font-weight:600;margin:8px 0">Exactly ₹${amt} hi bhejna, warna payment match nahi hogi.</div>
+ <div id="qr"></div>
+ <details style="margin-top:10px;text-align:left"><summary class="note" style="cursor:pointer;text-align:center">Link na chale to haath se bhejo</summary>
+  <div class="ck" style="justify-content:space-between;align-items:center;margin:8px 0"><span>UPI ID<br><b style="font-size:16px">${UPI_ID}</b></span><button class="btn g" style="width:auto;margin:0;padding:10px 16px" onclick="cp('${UPI_ID}',this)">📋 Copy</button></div>
+  <div class="ck" style="justify-content:space-between;align-items:center;margin:8px 0"><span>Amount (exact)<br><b style="font-size:16px">₹${amt}</b></span><button class="btn g" style="width:auto;margin:0;padding:10px 16px" onclick="cp('${amt}',this)">📋 Copy</button></div></details>
+ <div class="note" style="margin-top:14px">⏳ Payment ka intezaar hai… milte hi ye screen apne aap aage badh jayegi.</div></div>`;
  new QRCode($("#qr"),{text:url,width:200,height:200});
  clearInterval(window._poll);
  window._poll=setInterval(async()=>{
@@ -265,6 +277,9 @@ async function resumeLive(p){
   await sleep(3000);
  }
 }
+function cp(t,b){const ok=()=>{const o=b.textContent;b.textContent="✅ Copied";setTimeout(()=>b.textContent=o,1500)};
+ try{navigator.clipboard.writeText(t).then(ok,()=>{fb()})}catch(e){fb()}
+ function fb(){const x=document.createElement("textarea");x.value=t;document.body.append(x);x.select();try{document.execCommand("copy");ok()}catch(e){}x.remove()}}
 function theme(){const r=document.documentElement,d=r.getAttribute("data-theme")==="dark"||(!r.getAttribute("data-theme")&&matchMedia("(prefers-color-scheme:dark)").matches);r.setAttribute("data-theme",d?"light":"dark")}
 if(TEST_MODE){const r=document.createElement("button");r.textContent="🔄 Reset test";r.style.cssText="position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:8px;z-index:99;background:#111;color:#fff;border:0;border-radius:99px;padding:7px 12px;font:600 12px Inter,sans-serif;opacity:.85;cursor:pointer";r.onclick=()=>{try{localStorage.removeItem("unl");localStorage.removeItem("pend")}catch(e){}location.reload()};document.body.append(r)}
 render();
