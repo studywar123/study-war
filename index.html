@@ -227,34 +227,38 @@ function showWait(id,t0){
 }
 const sleep=ms=>new Promise(z=>setTimeout(z,ms));
 const api=async q=>{try{return await (await fetch(SERVER+"?"+q)).json()}catch(e){return null}};
-async function startPayLive(id){
- const b=BATCHES.find(x=>x.id===id);
+function mkSheet(b){
+ const o=$("#sheet");if(o)o.remove();
  const d=document.createElement("div");d.className="sheet";d.id="sheet";
  d.innerHTML=`<div class="box"><button class="btn g" style="width:auto;display:inline-block;float:left;margin:0;padding:8px 14px" onclick="closePay()">✕</button><div style="clear:both"></div><h2 style="margin:8px 0">Pay karein</h2><div class="note">${b.title} · Full content access</div><div id="pz"><div class="note" style="margin:40px 0">Order ban raha hai…</div></div></div>`;
  document.body.append(d);
+}
+async function startPayLive(id){
+ const b=BATCHES.find(x=>x.id===id);mkSheet(b);
  const r=await api("action=create&batch="+id);
  if(!r||!r.ok){$("#pz").innerHTML=`<div class="note" style="margin:40px 0">${r&&r.busy?"Abhi bohot orders chal rahe hain.":"Order nahi ban paya."} Thodi der baad dobara try karo.</div>`;return}
- const amt=r.amt,q=`pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE)}&am=${amt}&cu=INR`,url="upi://pay?"+q;
  try{localStorage.setItem("pend",JSON.stringify({id,oid:r.oid}))}catch(e){}
+ renderPay(id,r.oid,r.amt);
+}
+function renderPay(id,oid,amt){
+ const qs=`pa=${encodeURIComponent(UPI_ID)}&pn=${encodeURIComponent(PAYEE)}&am=${amt}&cu=INR`,url="upi://pay?"+qs;
+ const inp="width:100%;padding:14px;border-radius:14px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:700 20px Inter,sans-serif;text-align:center;letter-spacing:2px;margin-top:8px";
  $("#pz").innerHTML=`<div class="amt">₹${amt}</div>
+ <div class="note" style="color:#dc2626;font-weight:600;margin:2px 0 4px">Exactly ₹${amt} hi bhejna, warna payment match nahi hogi.</div>
  <label class="ck"><input type="checkbox" id="agree" onchange="document.getElementById('payzone').style.display=this.checked?'block':'none'"><span>Main samajhta/samajhti hoon ki ye digital content hai, access milte hi <b>refund nahi hoga</b>.</span></label>
  <div id="payzone" style="display:none">
- <div class="note" style="margin-bottom:8px">Apna UPI app chuno, amount <b>₹${amt}</b> pehle se bhara aayega:</div>
- <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0">
-  <a class="btn" style="margin:0" href="tez://upi/pay?${q}">Google Pay</a>
-  <a class="btn" style="margin:0" href="phonepe://pay?${q}">PhonePe</a>
-  <a class="btn" style="margin:0" href="paytmmp://pay?${q}">Paytm</a>
-  <a class="btn g" style="margin:0" href="${url}">Koi aur UPI app</a></div>
- <div class="note" style="color:#dc2626;font-weight:600;margin:8px 0">Exactly ₹${amt} hi bhejna, warna payment match nahi hogi.</div>
- <div id="qr"></div>
- <details style="margin-top:10px;text-align:left"><summary class="note" style="cursor:pointer;text-align:center">Link na chale to haath se bhejo</summary>
-  <div class="ck" style="justify-content:space-between;align-items:center;margin:8px 0"><span>UPI ID<br><b style="font-size:16px">${UPI_ID}</b></span><button class="btn g" style="width:auto;margin:0;padding:10px 16px" onclick="cp('${UPI_ID}',this)">📋 Copy</button></div>
-  <div class="ck" style="justify-content:space-between;align-items:center;margin:8px 0"><span>Amount (exact)<br><b style="font-size:16px">₹${amt}</b></span><button class="btn g" style="width:auto;margin:0;padding:10px 16px" onclick="cp('${amt}',this)">📋 Copy</button></div></details>
- <div class="note" style="margin-top:14px">⏳ Payment ka intezaar hai… milte hi ye screen apne aap aage badh jayegi.</div></div>`;
- new QRCode($("#qr"),{text:url,width:200,height:200});
+  <div class="note">Is QR ko kisi bhi UPI app se scan karke <b>exact amount</b> bhejo</div>
+  <div id="qr"></div>
+  <a class="btn g" id="qrdl" download="StudyWar-QR.png" href="#" style="margin-top:0">⬇️ QR save karo (app mein Scan → Gallery se kholo)</a>
+  <details style="margin:10px 0;text-align:left"><summary class="note" style="cursor:pointer;text-align:center">Scan na ho to haath se bhejo</summary>
+   <div class="ck" style="justify-content:space-between;align-items:center;margin:8px 0"><span>UPI ID<br><b style="font-size:16px">${UPI_ID}</b></span><button class="btn g" style="width:auto;margin:0;padding:10px 16px" onclick="cp('${UPI_ID}',this)">📋 Copy</button></div>
+   <div class="ck" style="justify-content:space-between;align-items:center;margin:8px 0"><span>Amount (exact)<br><b style="font-size:16px">₹${amt}</b></span><button class="btn g" style="width:auto;margin:0;padding:10px 16px" onclick="cp('${amt}',this)">📋 Copy</button></div></details>
+  <div class="note" style="margin-top:14px">⏳ Payment ka intezaar hai… payment aate hi ye screen apne aap aage badh jayegi.</div></div>`;
+ new QRCode($("#qr"),{text:url,width:220,height:220});
+ setTimeout(()=>{const c=$("#qr canvas"),a=$("#qrdl");if(c&&a)a.href=c.toDataURL("image/png")},400);
  clearInterval(window._poll);
  window._poll=setInterval(async()=>{
-  const q=await api("action=status&oid="+r.oid);
+  const q=await api("action=status&oid="+oid);
   if(q&&q.paid){clearInterval(window._poll);showWait(id,Date.now()-q.since*1000)}
   else if(q&&q.expired){clearInterval(window._poll);try{localStorage.removeItem("pend")}catch(e){}$("#pz").innerHTML='<div class="note" style="margin:40px 0">Order expire ho gaya. Wapas jaakar dobara Unlock karo.</div>'}
  },3000);
@@ -270,12 +274,13 @@ async function finish(b){
  }
 }
 async function resumeLive(p){
- for(let i=0;i<300;i++){
-  const r=await api("action=status&oid="+p.oid);
-  if(r&&r.paid){showWait(p.id,Date.now()-r.since*1000);return}
-  if(r&&(r.expired||!r.ok)){try{localStorage.removeItem("pend")}catch(e){}return}
-  await sleep(3000);
- }
+ const r=await api("action=status&oid="+p.oid);
+ if(!r)return;
+ if(!r.ok){try{localStorage.removeItem("pend")}catch(e){}return}
+ if(r.paid){showWait(p.id,Date.now()-r.since*1000);return}
+ if(r.expired){try{localStorage.removeItem("pend")}catch(e){}return}
+ const b=BATCHES.find(x=>x.id===p.id);if(!b)return;
+ mkSheet(b);renderPay(p.id,p.oid,r.amt);
 }
 function cp(t,b){const ok=()=>{const o=b.textContent;b.textContent="✅ Copied";setTimeout(()=>b.textContent=o,1500)};
  try{navigator.clipboard.writeText(t).then(ok,()=>{fb()})}catch(e){fb()}
