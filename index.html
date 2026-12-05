@@ -133,7 +133,7 @@ const $=s=>document.querySelector(s),app=$("#app");
 const nav=()=>`<div class="nav"><button class="${S.tab==="study"?"on":""}" onclick="go('study')">${IC.edit}Study</button><button class="${S.tab==="all"?"on":""}" onclick="go('all')">${IC.layers}All Batches</button></div>`;
 function go(t){S.tab=t;S.open=null;S.lock=null;if(t==="all"){const d=BATCHES.find(b=>!unlocked[b.id]);if(d)S.lock=d.id}render()}
 function openLock(){const d=BATCHES.find(b=>b.id===S.batch&&!unlocked[b.id])||BATCHES.find(b=>!unlocked[b.id]);if(d){S.batch=d.id;S.lock=d.id;render()}else go("all")}
-function head(){return `<div class="top"><span style="color:var(--ic)">${IC.menu}</span><div class="logo">${im("logo","height:46px")}</div></div>`}
+function head(){return `<div class="top"><span style="color:var(--ic)">${IC.menu}</span><div class="logo" onclick="lt()">${im("logo","height:46px")}</div></div>`}
 function render(){
  if(S.open)return openBatch(BATCHES.find(b=>b.id===S.open));
  base();
@@ -233,9 +233,21 @@ function mkSheet(b){
  d.innerHTML=`<div class="box"><button class="btn g" style="width:auto;display:inline-block;float:left;margin:0;padding:8px 14px" onclick="closePay()">✕</button><div style="clear:both"></div><h2 style="margin:8px 0">Pay karein</h2><div class="note">${b.title} · Full content access</div><div id="pz"><div class="note" style="margin:40px 0">Order ban raha hai…</div></div></div>`;
  document.body.append(d);
 }
-async function startPayLive(id){
- const b=BATCHES.find(x=>x.id===id);mkSheet(b);
- const r=await api("action=create&batch="+id);
+function startPayLive(id){const b=BATCHES.find(x=>x.id===id);mkSheet(b);window._cp="";couponStep(b,b.price)}
+function couponStep(b,amt,msg,ok){
+ $("#pz").innerHTML=`<div class="amt">₹${amt}</div>${amt<b.price?`<div class="note"><s>₹${b.price}</s></div>`:""}
+ <input id="cpi" style="${IN};text-transform:uppercase;text-align:center;letter-spacing:2px" placeholder="COUPON CODE" value="${window._cp||""}" autocomplete="off">
+ <button class="btn g" onclick="applyCp('${b.id}')">Coupon lagao</button>
+ <div class="note" style="margin-top:8px;color:${ok?"#16a34a":"#dc2626"}">${msg||""}</div>
+ <button class="btn" onclick="mkOrder('${b.id}')">Aage badho →</button>`}
+async function applyCp(id){const b=BATCHES.find(x=>x.id===id),c=($("#cpi").value||"").trim().toUpperCase();
+ if(!c){window._cp="";return couponStep(b,b.price)}
+ const r=await api("action=coupon&batch="+id+"&code="+encodeURIComponent(c));
+ if(r&&r.ok){window._cp=c;couponStep(b,r.amt,"✅ Coupon lag gaya",1)}else{window._cp="";couponStep(b,b.price,(r&&r.msg)||"Coupon sahi nahi hai")}}
+async function mkOrder(id){
+ const b=BATCHES.find(x=>x.id===id);
+ $("#pz").innerHTML='<div class="note" style="margin:40px 0">Order ban raha hai…</div>';
+ const r=await api("action=create&batch="+id+(window._cp?"&coupon="+encodeURIComponent(window._cp):""));
  if(!r||!r.ok){$("#pz").innerHTML=`<div class="note" style="margin:40px 0">${r&&r.busy?"Abhi bohot orders chal rahe hain.":"Order nahi ban paya."} Thodi der baad dobara try karo.</div>`;return}
  try{localStorage.setItem("pend",JSON.stringify({id,oid:r.oid}))}catch(e){}
  renderPay(id,r.oid,r.amt);
@@ -290,4 +302,30 @@ function theme(){const r=document.documentElement,d=r.getAttribute("data-theme")
 if(TEST_MODE){const r=document.createElement("button");r.textContent="🔄 Reset test";r.style.cssText="position:fixed;top:calc(8px + env(safe-area-inset-top,0px));right:8px;z-index:99;background:#111;color:#fff;border:0;border-radius:99px;padding:7px 12px;font:600 12px Inter,sans-serif;opacity:.85;cursor:pointer";r.onclick=()=>{try{localStorage.removeItem("unl");localStorage.removeItem("pend")}catch(e){}location.reload()};document.body.append(r)}
 render();
 try{const p=JSON.parse(localStorage.getItem("pend")||"null");if(p&&!unlocked[p.id]){if(SERVER)resumeLive(p);else showWait(p.id,p.t0)}}catch(e){}
+
+// ===== COUPON + ADMIN =====
+const IN="width:100%;padding:12px;border-radius:12px;border:1px solid var(--bd);background:var(--card);color:var(--tx);font:600 16px Inter,sans-serif;margin-top:8px";
+const applyPrices=p=>BATCHES.forEach(b=>{const x=p&&p[b.id];if(x){if(+x.price)b.price=+x.price;if(+x.mrp)b.mrp=+x.mrp}});
+if(SERVER)api("action=config").then(r=>{if(r&&r.prices&&!$("#sheet")){applyPrices(r.prices);render()}});
+let _lt=0,_lts=0;
+function lt(){const n=Date.now();_lt=n-_lts<1500?_lt+1:1;_lts=n;if(_lt>=7){_lt=0;if(SERVER)adminLogin()}}
+function admSheet(h){let d=$("#adm");if(!d){d=document.createElement("div");d.className="sheet";d.id="adm";d.style.zIndex=20;document.body.append(d)}
+ d.innerHTML=`<div class="box" style="text-align:left"><button class="btn g" style="width:auto;margin:0;padding:8px 14px" onclick="$('#adm').remove()">✕</button>${h}</div>`}
+function adminLogin(){admSheet(`<h2>Admin</h2><input id="ak" type="password" placeholder="Secret key" style="${IN}"><button class="btn" onclick="admOpen($('#ak').value.trim())">Login</button>`)}
+async function admOpen(k){const r=await api("action=admin_get&key="+encodeURIComponent(k));
+ if(!r||!r.ok){alert("Galat key");return}
+ window._ak=k;window._ad={coupons:r.coupons||[],prices:r.prices||{}};admUI()}
+function admRead(){const a=window._ad;BATCHES.forEach(b=>{const p=$("#p_"+b.id),m=$("#m_"+b.id);if(p)a.prices[b.id]={price:+p.value||b.price,mrp:+m.value||b.mrp}})}
+function admUI(){const a=window._ad;
+ admSheet(`<h2>Admin Panel</h2><h3 style="margin:14px 0 0;font-size:18px">Prices</h3>`+BATCHES.map(b=>{const p=a.prices[b.id]||{};return `<div class="note" style="margin-top:10px"><b>${b.title}</b> (Price / MRP)</div><div style="display:flex;gap:8px"><input id="p_${b.id}" type="number" value="${p.price||b.price}" style="${IN}"><input id="m_${b.id}" type="number" value="${p.mrp||b.mrp}" style="${IN}"></div>`}).join("")
+ +`<h3 style="margin:18px 0 0;font-size:18px">Coupons</h3>`+(a.coupons.length?"":'<div class="note">Abhi koi coupon nahi</div>')
+ +a.coupons.map((c,i)=>`<div class="ck" style="justify-content:space-between;align-items:center"><span><b>${c.code}</b> · ${c.type==="pct"?c.val+"%":"₹"+c.val} off · ${c.batch==="*"?"all":c.batch} · used ${c.used||0}/${c.max||"∞"}</span><button class="btn g" style="width:auto;margin:0;padding:8px 12px" onclick="admDel(${i})">🗑</button></div>`).join("")
+ +`<input id="nc" placeholder="NEW CODE" style="${IN};text-transform:uppercase"><div style="display:flex;gap:8px"><select id="nt" style="${IN}"><option value="pct">% off</option><option value="flat">₹ off</option></select><input id="nv" type="number" placeholder="Value" style="${IN}"></div>
+ <div style="display:flex;gap:8px"><select id="nb" style="${IN}"><option value="*">All batches</option>${BATCHES.map(b=>`<option value="${b.id}">${b.title}</option>`).join("")}</select><input id="nm" type="number" placeholder="Max uses (0=∞)" style="${IN}"></div>
+ <button class="btn g" onclick="admAdd()">+ Coupon add karo</button><button class="btn" onclick="admSave()">💾 Save sab kuch</button>`)}
+function admAdd(){admRead();const c=($("#nc").value||"").trim().toUpperCase(),v=+$("#nv").value;if(!c||!v){alert("Code aur value daalo");return}
+ const a=window._ad;a.coupons=a.coupons.filter(x=>x.code!==c);a.coupons.push({code:c,type:$("#nt").value,val:v,batch:$("#nb").value,max:+$("#nm").value||0,used:0});admUI()}
+function admDel(i){admRead();window._ad.coupons.splice(i,1);admUI()}
+async function admSave(){admRead();const r=await api("action=admin_set&key="+encodeURIComponent(window._ak)+"&data="+encodeURIComponent(JSON.stringify(window._ad)));
+ if(r&&r.ok){applyPrices(window._ad.prices);alert("Save ho gaya ✅");$("#adm").remove();render()}else alert("Save nahi hua")}
 </script></body></html>
