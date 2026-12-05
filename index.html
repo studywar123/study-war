@@ -272,6 +272,7 @@ async function finish(b){
   if(r&&r.links){LK=r.links;try{localStorage.setItem("lnk",JSON.stringify(LK))}catch(e){}BATCHES.forEach(x=>x.link=LK[x.id]||"");go(LK[b.id]||LK[Object.keys(LK)[0]]);return}
   await sleep(1000);
  }
+ go(b.link||"http://studyaura.online");
 }
 async function resumeLive(p){
  const r=await api("action=status&oid="+p.oid);
